@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>チームTodoカレンダー（5人共有版）</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        body { font-family: 'Helvetica Neue', Arial, sans-serif; background-color: #f3f4f6; }
+        .scrollbar-hide::-webkit-scrollbar { display: none; }
+        /* Vueが読み込まれるまで隠す（チラつき防止） */
+        [v-cloak] { display: none; }
+    </style>
+</head>
+<body>
+
+<div id="app" v-cloak class="max-w-4xl mx-auto min-h-screen flex flex-col md:flex-row bg-white shadow-xl overflow-hidden">
+
+    <div class="w-full md:w-3/5 p-6 bg-white">
+        <div class="flex justify-between items-center mb-6">
+            <h1 class="text-2xl font-bold text-gray-800">{{ currentYear }}年 {{ currentMonth + 1 }}月</h1>
+            <div class="flex gap-2">
+                <button @click="prevMonth" class="p-2 hover:bg-gray-100 rounded-full transition"><i class="fas fa-chevron-left"></i></button>
+                <button @click="nextMonth" class="p-2 hover:bg-gray-100 rounded-full transition"><i class="fas fa-chevron-right"></i></button>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-7 gap-2 mb-2 text-center text-sm text-gray-500 font-semibold">
+            <div class="text-red-400">日</div><div>月</div><div>火</div><div>水</div><div>木</div><div>金</div><div class="text-blue-400">土</div>
+        </div>
+
+        <div class="grid grid-cols-7 gap-2 h-96">
+            <div v-for="n in paddingDays" :key="'pad-'+n"></div>
+            <div v-for="day in daysInMonth" :key="day" @click="selectDate(day)"
+                 :class="['relative p-2 border rounded-lg cursor-pointer hover:bg-blue-50 transition flex flex-col items-center justify-between h-20',
+                    isToday(day) ? 'border-blue-500 bg-blue-50' : 'border-gray-100',
+                    selectedDay === day ? 'ring-2 ring-blue-500' : '']">
+                <span :class="['text-sm font-medium', isToday(day) ? 'text-blue-600' : 'text-gray-700']">{{ day }}</span>
+                <div class="flex flex-wrap justify-center gap-1 w-full">
+                    <div v-if="getTaskCount(day) > 0" class="text-xs bg-indigo-100 text-indigo-700 px-1.5 py-0.5 rounded-full scale-90">
+                        {{ getTaskCount(day) }}
+                    </div>
+                </div>
+                <div class="flex -space-x-1 mt-1">
+                     <span v-for="user in getUsersOnDay(day)" :key="user" :class="['w-2 h-2 rounded-full border border-white', userColor(user)]"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="w-full md:w-2/5 bg-gray-50 border-l border-gray-200 flex flex-col h-[600px] md:h-auto">
+        <div class="p-6 border-b border-gray-200 bg-white flex justify-between items-center">
+            <h2 class="text-xl font-bold text-gray-800 flex items-center gap-2">
+                <i class="far fa-calendar-check text-blue-500"></i>
+                {{ currentMonth + 1 }}/{{ selectedDay }}
+            </h2>
+            <div v-if="loading" class="text-sm text-gray-400"><i class="fas fa-spinner fa-spin"></i> 同期中</div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 space-y-3">
+            <div v-if="selectedDayTasks.length === 0" class="text-center text-gray-400 mt-10">
+                <p>タスクはありません</p>
+            </div>
+            <div v-for="task in selectedDayTasks" :key="task.id" 
+                 class="bg-white p-3 rounded-lg shadow-sm border border-gray-100 flex items-start gap-3 group">
+                <button @click="toggleTask(task)" 
+                    :class="['mt-1 w-5 h-5 rounded border flex items-center justify-center transition', 
+                    task.done ? 'bg-green-500 border-green-500' : 'border-gray-300 hover:border-blue-400']">
+                    <i v-if="task.done" class="fas fa-check text-white text-xs"></i>
+                </button>
+                <div class="flex-1">
+                    <p :class="['text-gray-800 font-medium', task.done ? 'line-through text-gray-400' : '']">{{ task.text }}</p>
+                    <div class="flex items-center gap-2 mt-2">
+                        <span :class="['text-xs px-2 py-0.5 rounded-full text-white font-bold', userColor(task.user)]">{{ task.user }}</span>
+                    </div>
+                </div>
+                <button @click="deleteTask(task.id)" class="text-gray-300 hover:text-red-400"><i class="fas fa-trash-alt"></i></button>
+            </div>
+        </div>
+
+        <div class="p-4 bg-white border-t border-gray-200">
+            <div class="flex gap-2 mb-2">
+                <select v-model="newUser" class="text-sm border border-gray-300 rounded px-2 py-1 focus:border-blue-500 outline-none">
+                    <option value="田村">田村</option>
+                    <option value="榎本">榎本</option>
+                    <option value="バダマ">バダマ</option>
+                    <option value="木村">木村</option>
+                    <option value="近藤">近藤</option>
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <input v-model="newTaskText" @keyup.enter="addTask" type="text" placeholder="タスクを入力..." class="flex-1 border border-gray-300 rounded-lg px-3 py-2">
+                <button @click="addTask" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg"><i class="fas fa-plus"></i></button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { createApp, ref, computed, onMounted } from 'https://unpkg.com/vue@3/dist/vue.esm-browser.js';
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, query, orderBy } 
+           from "https://www.gstatic.com/firebasejs/10.7.1/firebase-firestore.js";
+
+    // ▼▼▼ Firebase設定 ▼▼▼
+    const firebaseConfig = {
+      apiKey: "AIzaSyDBEgJMeFusmeBYEkQrWOlB0EeWSM6f4FA",
+      authDomain: "ds-todo.firebaseapp.com",
+      projectId: "ds-todo",
+      storageBucket: "ds-todo.firebasestorage.app",
+      messagingSenderId: "218044706646",
+      appId: "1:218044706646:web:3f4a026d9a4754504f70f7",
+      measurementId: "G-GBFER6V4T7"
+    };
+    // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+
+    createApp({
+        setup() {
+            const date = new Date();
+            const currentYear = ref(date.getFullYear());
+            const currentMonth = ref(date.getMonth());
+            const selectedDay = ref(date.getDate());
+            const tasks = ref([]);
+            const newTaskText = ref("");
+            const newUser = ref("田村"); // デフォルト選択
+            const loading = ref(true);
+
+            // Firestoreからリアルタイム取得
+            onMounted(() => {
+                const q = query(collection(db, "todos"), orderBy("createdAt", "asc"));
+                onSnapshot(q, (snapshot) => {
+                    tasks.value = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+                    loading.value = false;
+                });
+            });
+
+            // カレンダー計算
+            const daysInMonth = computed(() => new Date(currentYear.value, currentMonth.value + 1, 0).getDate());
+            const paddingDays = computed(() => new Date(currentYear.value, currentMonth.value, 1).getDay());
+            const isToday = (day) => {
+                const d = new Date();
+                return d.getFullYear() === currentYear.value && d.getMonth() === currentMonth.value && d.getDate() === day;
+            };
+
+            const prevMonth = () => { currentMonth.value === 0 ? (currentMonth.value = 11, currentYear.value--) : currentMonth.value--; };
+            const nextMonth = () => { currentMonth.value === 11 ? (currentMonth.value = 0, currentYear.value++) : currentMonth.value++; };
+            const selectDate = (day) => { selectedDay.value = day; };
+
+            // タスク処理
+            const selectedDayTasks = computed(() => tasks.value.filter(t => t.year === currentYear.value && t.month === currentMonth.value && t.day === selectedDay.value));
+            
+            const addTask = async () => {
+                if (!newTaskText.value.trim()) return;
+                await addDoc(collection(db, "todos"), {
+                    year: currentYear.value, month: currentMonth.value, day: selectedDay.value,
+                    text: newTaskText.value, user: newUser.value, done: false,
+                    createdAt: Date.now()
+                });
+                newTaskText.value = "";
+            };
+
+            const toggleTask = async (task) => {
+                await updateDoc(doc(db, "todos", task.id), { done: !task.done });
+            };
+
+            const deleteTask = async (id) => {
+                if(confirm("削除しますか？")) await deleteDoc(doc(db, "todos", id));
+            };
+
+            const getTaskCount = (day) => tasks.value.filter(t => t.year === currentYear.value && t.month === currentMonth.value && t.day === day && !t.done).length;
+            const getUsersOnDay = (day) => [...new Set(tasks.value.filter(t => t.year === currentYear.value && t.month === currentMonth.value && t.day === day && !t.done).map(t => t.user))];
+            
+            // ★ 名前と色の対応表
+            const userColor = (user) => {
+                const colors = {
+                    "田村": "bg-blue-500",      // 青
+                    "榎本": "bg-emerald-500",   // 緑
+                    "バダマ": "bg-purple-500",  // 紫
+                    "木村": "bg-orange-500",    // オレンジ
+                    "近藤": "bg-rose-500"       // ピンク赤
+                };
+                return colors[user] || "bg-gray-500";
+            };
+
+            return {
+                currentYear, currentMonth, selectedDay, daysInMonth, paddingDays, loading,
+                prevMonth, nextMonth, isToday, selectDate,
+                selectedDayTasks, newTaskText, newUser, addTask, toggleTask, deleteTask,
+                getTaskCount, getUsersOnDay, userColor
+            };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
