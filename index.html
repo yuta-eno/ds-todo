@@ -83,11 +83,11 @@
         <div class="p-4 bg-white border-t border-gray-200">
             <div class="flex gap-2 mb-2">
                 <select v-model="newUser" class="text-sm border border-gray-300 rounded px-2 py-1 focus:border-blue-500 outline-none">
-                    <option value="田村">田村</option>
+                    <option value="望月">望月</option>
                     <option value="榎本">榎本</option>
-                    <option value="バダマ">バダマ</option>
-                    <option value="木村">木村</option>
-                    <option value="近藤">近藤</option>
+                    <option value="柳澤">柳澤</option>
+                    <option value="小山">小山</option>
+                    <option value="鈴木">鈴木</option>
                 </select>
             </div>
             <div class="flex gap-2">
@@ -127,7 +127,7 @@
             const selectedDay = ref(date.getDate());
             const tasks = ref([]);
             const newTaskText = ref("");
-            const newUser = ref("田村"); // デフォルト選択
+            const newUser = ref("望月"); // デフォルト選択
             const loading = ref(true);
 
             // Firestoreからリアルタイム取得
@@ -178,11 +178,11 @@
             // ★ 名前と色の対応表
             const userColor = (user) => {
                 const colors = {
-                    "田村": "bg-blue-500",      // 青
+                    "望月": "bg-blue-500",      // 青
                     "榎本": "bg-emerald-500",   // 緑
-                    "バダマ": "bg-purple-500",  // 紫
-                    "木村": "bg-orange-500",    // オレンジ
-                    "近藤": "bg-rose-500"       // ピンク赤
+                    "柳澤": "bg-purple-500",  // 紫
+                    "小山": "bg-orange-500",    // オレンジ
+                    "鈴木": "bg-rose-500"       // ピンク赤
                 };
                 return colors[user] || "bg-gray-500";
             };
